@@ -1,0 +1,775 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Flight Radar</title>
+
+<link rel="stylesheet"
+ href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+
+<style>
+:root {
+    --bg: #07121d;
+    --panel: rgba(8,20,32,.94);
+    --line: rgba(130,180,210,.22);
+    --blue: #28c9ff;
+    --green: #42e6a4;
+    --muted: #8ca5b7;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+#map {
+    position: absolute;
+    inset: 0;
+}
+
+.panel {
+    position: absolute;
+    z-index: 10;
+    top: 15px;
+    left: 15px;
+    width: 320px;
+    padding: 17px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    box-shadow: 0 8px 35px rgba(0,0,0,.4);
+    backdrop-filter: blur(12px);
+}
+
+.logo {
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.logo span {
+    color: var(--blue);
+}
+
+.subtitle {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+.separator {
+    height: 1px;
+    margin: 14px 0;
+    background: var(--line);
+}
+
+.section-title {
+    margin-bottom: 9px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1.3px;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.stat {
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(255,255,255,.035);
+}
+
+.stat-value {
+    color: var(--blue);
+    font-size: 23px;
+    font-weight: bold;
+}
+
+.stat-label {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.status {
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 5px;
+    background: rgba(255,255,255,.045);
+    color: #b8cbd7;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #888;
+}
+
+.status-dot.ok {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+}
+
+.status-dot.warning {
+    background: #ffb74d;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-top: 12px;
+}
+
+button {
+    padding: 10px 7px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #142c3d;
+    color: #dcebf4;
+    font-size: 10px;
+    letter-spacing: .5px;
+    cursor: pointer;
+    transition: .2s;
+}
+
+button:hover {
+    border-color: var(--blue);
+    background: #1d4258;
+}
+
+button.active {
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.airport-label {
+    position: absolute;
+    z-index: 5;
+    right: 18px;
+    top: 18px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.airport-label strong {
+    color: var(--blue);
+}
+
+.bottom-bar {
+    position: absolute;
+    z-index: 5;
+    bottom: 15px;
+    left: 15px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.plane-marker {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #36d7ff;
+    font-size: 25px;
+    cursor: pointer;
+    filter: drop-shadow(0 0 5px #00baff);
+}
+
+.plane-marker.ground {
+    color: #ffb74d;
+    filter: drop-shadow(0 0 5px #ff8800);
+}
+
+.maplibregl-popup-content {
+    padding: 13px;
+    border-radius: 7px;
+}
+
+.popup {
+    min-width: 180px;
+    color: #172a37;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.popup-title {
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.popup-title span {
+    color: #168ab0;
+}
+
+.popup-line {
+    border-top: 1px solid #e3e8eb;
+}
+
+@media(max-width:600px) {
+    .panel {
+        top: 8px;
+        left: 8px;
+        width: 265px;
+        padding: 12px;
+    }
+
+    .logo { font-size: 15px; }
+
+    .airport-label {
+        top: auto;
+        right: 8px;
+        bottom: 12px;
+        font-size: 9px;
+    }
+
+    .bottom-bar {
+        bottom: 12px;
+        left: 8px;
+        font-size: 9px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="map"></div>
+
+<div class="panel">
+
+    <div class="logo">
+        GLOBAL <span>FLIGHT RADAR</span>
+    </div>
+
+    <div class="subtitle">
+        REAL-TIME AIRCRAFT MONITORING
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="section-title">TRÁFEGO AÉREO · PORTO ALEGRE</div>
+
+    <div class="stats">
+        <div class="stat">
+            <div class="stat-value" id="aircraftCount">0</div>
+            <div class="stat-label">AERONAVES</div>
+        </div>
+
+        <div class="stat">
+            <div class="stat-value" id="groundCount">0</div>
+            <div class="stat-label">NO SOLO</div>
+        </div>
+    </div>
+
+    <div class="status">
+        <div>
+            <span class="status-dot" id="statusDot"></span>
+            <strong id="connectionStatus">Aguardando dados</strong>
+        </div>
+
+        <div>Última consulta: <span id="lastUpdate">--</span></div>
+        <div>Fonte: OpenSky Network</div>
+        <div id="statusMessage">Inicializando radar...</div>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="section-title">CONTROLES DE VISUALIZAÇÃO</div>
+
+    <div class="buttons">
+        <button id="btn3d" class="active">VISÃO 3D</button>
+        <button id="btn2d">VISÃO SUPERIOR</button>
+        <button id="btnCenter">CENTRALIZAR SBPA</button>
+        <button id="btnRefresh">ATUALIZAR DADOS</button>
+    </div>
+
+</div>
+
+<div class="airport-label">
+    AEROPORTO <strong>SBPA</strong> · SALGADO FILHO
+</div>
+
+<div class="bottom-bar">
+    MAP DATA: OPENSTREETMAP / OPENFREEMAP
+</div>
+
+<script>
+
+// ==========================================
+// CONFIGURAÇÕES
+// ==========================================
+
+const AIRPORT = [-51.16584, -29.99463];
+
+const CONFIG = {
+    zoom3d: 15.8,
+    pitch3d: 63,
+    bearing3d: -20,
+
+    zoom2d: 13.5,
+
+    flightsFile: "./data/flights.json",
+
+    refreshInterval: 60000
+};
+
+// ==========================================
+// INICIALIZAÇÃO DO MAPA
+// ==========================================
+
+const map = new maplibregl.Map({
+    container: "map",
+
+    style: "https://tiles.openfreemap.org/styles/liberty",
+
+    center: AIRPORT,
+
+    zoom: CONFIG.zoom3d,
+
+    pitch: CONFIG.pitch3d,
+
+    bearing: CONFIG.bearing3d,
+
+    maxPitch: 85,
+
+    antialias: true
+});
+
+map.addControl(
+    new maplibregl.NavigationControl({
+        visualizePitch: true
+    }),
+    "bottom-right"
+);
+
+map.addControl(
+    new maplibregl.FullscreenControl(),
+    "bottom-right"
+);
+
+// ==========================================
+// EDIFÍCIOS EM 3D
+// ==========================================
+
+function addBuildings3D() {
+
+    const style = map.getStyle();
+
+    const sources = style.sources || {};
+
+    const sourceId = Object.keys(sources).find(
+        id => sources[id].type === "vector"
+    );
+
+    if (!sourceId) {
+        console.warn("Fonte vetorial não encontrada.");
+        return;
+    }
+
+    if (!map.getSource(sourceId)) return;
+
+    try {
+
+        map.addLayer({
+            id: "airport-buildings-3d",
+
+            source: sourceId,
+
+            "source-layer": "building",
+
+            type: "fill-extrusion",
+
+            minzoom: 14,
+
+            paint: {
+
+                "fill-extrusion-color": [
+                    "case",
+                    ["has", "render_height"],
+                    "#a8b8c5",
+                    "#8799a7"
+                ],
+
+                "fill-extrusion-height": [
+                    "to-number",
+                    ["coalesce",
+                        ["get", "render_height"],
+                        ["get", "height"],
+                        8
+                    ]
+                ],
+
+                "fill-extrusion-base": [
+                    "to-number",
+                    ["coalesce",
+                        ["get", "render_min_height"],
+                        0
+                    ]
+                ],
+
+                "fill-extrusion-opacity": 0.85
+            }
+
+        });
+
+    } catch (error) {
+        console.warn("Camada 3D:", error);
+    }
+}
+
+// ==========================================
+// AERONAVES
+// ==========================================
+
+const aircraftMarkers = new Map();
+
+function formatAltitude(value) {
+
+    if (value === null || value === undefined) {
+        return "Não informada";
+    }
+
+    return Math.round(value * 3.28084)
+        .toLocaleString("pt-BR") + " ft";
+}
+
+function formatSpeed(value) {
+
+    if (value === null || value === undefined) {
+        return "Não informada";
+    }
+
+    return Math.round(value * 3.6) + " km/h";
+}
+
+function formatDirection(value) {
+
+    if (value === null || value === undefined) {
+        return "Não informada";
+    }
+
+    return Math.round(value) + "°";
+}
+
+function createAircraftPopup(plane) {
+
+    const container = document.createElement("div");
+    container.className = "popup";
+
+    const title = document.createElement("div");
+    title.className = "popup-title";
+
+    const callsign = document.createElement("span");
+    callsign.textContent = plane.callsign || "VOO SEM INDICATIVO";
+
+    title.appendChild(callsign);
+
+    const rows = [
+        ["ICAO24", plane.icao24],
+        ["País", plane.country || "Não informado"],
+        ["Altitude", formatAltitude(plane.baro_altitude_m)],
+        ["Velocidade", formatSpeed(plane.velocity_ms)],
+        ["Direção", formatDirection(plane.track_deg)],
+        ["Vertical", plane.vertical_rate_ms == null
+            ? "Não informada"
+            : plane.vertical_rate_ms.toFixed(1) + " m/s"],
+        ["Situação", plane.on_ground ? "NO SOLO" : "EM VOO"]
+    ];
+
+    container.appendChild(title);
+
+    rows.forEach(([label, value]) => {
+
+        const line = document.createElement("div");
+        line.className = "popup-line";
+        line.textContent = label + ": " + value;
+
+        container.appendChild(line);
+    });
+
+    return new maplibregl.Popup({
+        offset: 18,
+        closeButton: true
+    }).setDOMContent(container);
+}
+
+function updateAircraft(aircraft) {
+
+    const activeIds = new Set();
+
+    let onGround = 0;
+
+    aircraft.forEach(plane => {
+
+        if (
+            !plane.icao24 ||
+            plane.longitude == null ||
+            plane.latitude == null
+        ) return;
+
+        activeIds.add(plane.icao24);
+
+        if (plane.on_ground) onGround++;
+
+        let marker = aircraftMarkers.get(plane.icao24);
+
+        if (!marker) {
+
+            const element = document.createElement("div");
+
+            element.className = "plane-marker";
+            element.textContent = "✈";
+
+            marker = new maplibregl.Marker({
+                element: element,
+                rotationAlignment: "map",
+                pitchAlignment: "map"
+            })
+            .setLngLat([
+                plane.longitude,
+                plane.latitude
+            ])
+            .addTo(map);
+
+            aircraftMarkers.set(plane.icao24, marker);
+        }
+
+        marker.setLngLat([
+            plane.longitude,
+            plane.latitude
+        ]);
+
+        marker.setRotation(
+            plane.track_deg == null ? 0 : plane.track_deg
+        );
+
+        const element = marker.getElement();
+
+        element.classList.toggle(
+            "ground",
+            Boolean(plane.on_ground)
+        );
+
+        marker.setPopup(createAircraftPopup(plane));
+
+    });
+
+    // Remover aeronaves ausentes na consulta atual.
+    for (const [id, marker] of aircraftMarkers.entries()) {
+
+        if (!activeIds.has(id)) {
+
+            marker.remove();
+
+            aircraftMarkers.delete(id);
+        }
+    }
+
+    document.getElementById("aircraftCount").textContent =
+        activeIds.size;
+
+    document.getElementById("groundCount").textContent =
+        onGround;
+}
+
+// ==========================================
+// CARREGAR DADOS DO OPENSKY
+// ==========================================
+
+async function loadFlights() {
+
+    const status = document.getElementById("connectionStatus");
+
+    const message = document.getElementById("statusMessage");
+
+    const dot = document.getElementById("statusDot");
+
+    status.textContent = "Consultando dados...";
+
+    message.textContent = "Buscando posições das aeronaves.";
+
+    try {
+
+        const response = await fetch(
+            CONFIG.flightsFile + "?nocache=" + Date.now(),
+            {
+                cache: "no-store"
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Arquivo de voos indisponível.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.aircraft)) {
+            throw new Error("Formato de dados inválido.");
+        }
+
+        updateAircraft(data.aircraft);
+
+        const updated = data.updated_at_utc
+            ? new Date(data.updated_at_utc)
+            : null;
+
+        if (updated && !isNaN(updated.getTime())) {
+
+            document.getElementById("lastUpdate").textContent =
+                updated.toLocaleString("pt-BR");
+
+            const age = (Date.now() - updated.getTime()) / 1000;
+
+            if (age > 900) {
+
+                status.textContent = "Dados desatualizados";
+
+                dot.className = "status-dot warning";
+
+                message.textContent =
+                    "Última consulta há mais de 15 minutos.";
+
+            } else {
+
+                status.textContent = "Dados recebidos";
+
+                dot.className = "status-dot ok";
+
+                message.textContent =
+                    data.count + " aeronaves recebidas.";
+
+            }
+
+        } else {
+
+            status.textContent = "Dados disponíveis";
+
+            dot.className = "status-dot ok";
+
+            message.textContent = "Aguardando próxima atualização.";
+        }
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.textContent = "Sem conexão com os dados";
+
+        dot.className = "status-dot warning";
+
+        message.textContent = error.message;
+    }
+}
+
+// ==========================================
+// CONTROLES DE CÂMERA
+// ==========================================
+
+function setActiveButton(id) {
+
+    document.querySelectorAll(".buttons button").forEach(button => {
+        button.classList.remove("active");
+    });
+
+    document.getElementById(id).classList.add("active");
+}
+
+document.getElementById("btn3d").onclick = () => {
+
+    map.easeTo({
+        center: AIRPORT,
+        zoom: CONFIG.zoom3d,
+        pitch: CONFIG.pitch3d,
+        bearing: CONFIG.bearing3d,
+        duration: 1200
+    });
+
+    setActiveButton("btn3d");
+};
+
+document.getElementById("btn2d").onclick = () => {
+
+    map.easeTo({
+        center: AIRPORT,
+        zoom: CONFIG.zoom2d,
+        pitch: 0,
+        bearing: 0,
+        duration: 1200
+    });
+
+    setActiveButton("btn2d");
+};
+
+document.getElementById("btnCenter").onclick = () => {
+
+    map.easeTo({
+        center: AIRPORT,
+        zoom: CONFIG.zoom3d,
+        pitch: CONFIG.pitch3d,
+        bearing: CONFIG.bearing3d,
+        duration: 1200
+    });
+};
+
+document.getElementById("btnRefresh").onclick = () => {
+    loadFlights();
+};
+
+// ==========================================
+// INICIALIZAÇÃO FINAL
+// ==========================================
+
+map.on("load", () => {
+
+    console.log("Global Flight Radar iniciado.");
+
+    addBuildings3D();
+
+    loadFlights();
+
+    setInterval(
+        loadFlights,
+        CONFIG.refreshInterval
+    );
+});
+
+map.on("error", event => {
+    console.warn("MapLibre:", event.error);
+});
+
+</script>
+
+</body>
+</html>
