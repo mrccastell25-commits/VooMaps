@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extrator DialTuner → RadioMaps</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#111c2e;--line:#263750;--tx:#e8eef8;--mut:#91a2ba;--g:#22d3ee}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px Arial,sans-serif}
+header{padding:20px;background:#14243b;border-bottom:1px solid #30435d}
+h1{margin:0;font-size:20px;color:#4cc9a6}header p{margin:6px 0 0;color:var(--mut);font-size:13px}
+main{max-width:900px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+input[type=number]{width:120px;padding:10px;border-radius:6px;border:1px solid #354964;background:#17243a;color:#fff}
+button{padding:12px 18px;border-radius:8px;border:1px solid #354964;background:#17243a;color:#fff;font-size:15px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--g)}button:disabled{opacity:.45;cursor:default}
+.go{background:#176b5b;border-color:#1f9a84;font-weight:700}
+.dl{background:linear-gradient(90deg,#06b6d4,#7c3aed);border:0;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:#0d1727;border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat b{display:block;font-size:22px;color:var(--g)}.stat span{font-size:12px;color:var(--mut)}
+.bar{height:10px;background:#0d1727;border-radius:6px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#06b6d4,#7c3aed);transition:width .3s}
+pre{margin:0;max-height:260px;overflow:auto;background:#08101c;padding:12px;border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-word}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>◉ Extrator DialTuner → RadioMaps</h1>
+  <p>Coleta as emissoras do Brasil na API do DialTuner e gera o arquivo <b>dialtuner_br.json</b>.</p>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <label>Máx. de páginas<input id="max" type="number" value="300" min="1"></label>
+      <label>Pausa entre páginas (ms)<input id="delay" type="number" value="400" min="0"></label>
+      <button id="go" class="go">▶ Iniciar extração</button>
+      <button id="stop" disabled>■ Parar</button>
+      <button id="raw">Ver resposta bruta</button>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <p id="status" style="margin:10px 0 0;color:var(--mut)">Pronto. Clique em “Iniciar extração” e mantenha esta aba aberta até terminar.</p>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div class="stat"><b id="sPages">0</b><span>páginas lidas</span></div>
+      <div class="stat"><b id="sBR">0</b><span>emissoras do Brasil</span></div>
+      <div class="stat"><b id="sGeo">0</b><span>com coordenadas</span></div>
+      <div class="stat"><b id="sCity">0</b><span>com cidade</span></div>
+      <div class="stat"><b id="sUrl">0</b><span>com stream</span></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="dl" class="dl" disabled>⬇ Baixar dialtuner_br.json</button>
+      <small>Pode baixar a qualquer momento: o arquivo traz o que já foi coletado.</small>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Exemplo de registro / respostas</strong>
+    <pre id="log">Aguardando…</pre>
+  </div>
+
+  <p><small>Depois de baixar, envie o <b>dialtuner_br.json</b> para a mesma pasta do <b>index.html</b> no GitHub e aumente <b>CACHE_VER</b> no <b>index.html</b>.</small></p>
+</main>
+
+<script>
+const BASE='https://www.dialtuner.com.br/wp-json/longwave/v1';
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let running=false,stopFlag=false,seen=new Map(),pages=0,wake=null;
+
+/* mesmos campos que o dial.html já lê */
+const get=(o,keys)=>{for(const k of keys)if(o?.[k]!==undefined&&o[k]!==null&&o[k]!=='')return o[k];return '';};
+function normalize(o){
+  const s=o.station&&typeof o.station==='object'?{...o,...o.station}:o;
+  const genre=get(s,['genre','genres','category']);
+  return{
+    id:get(s,['id','station_id','post_id']),name:get(s,['name','title','station_name','radio_name']),
+    city:get(s,['city','cidade']),region:get(s,['region','state','estado','uf']),
+    country:get(s,['country','pais','país']),cc:get(s,['cc','country_code']),
+    lat:get(s,['lat','latitude']),lng:get(s,['lng','lon','longitude']),
+    genre:Array.isArray(genre)?genre.join(', '):genre,frequency:get(s,['frequency','freq','frequencia']),
+    plays:get(s,['plays','play_count','total_plays']),listeners:get(s,['listeners','current_listeners','listener_count']),
+    logo:get(s,['logo','logo_url','image','image_url','thumbnail']),stream:get(s,['stream','stream_url','url_stream','audio_url'])
+  };
+}
+function getArray(d){if(Array.isArray(d))return d;for(const k of['stations','radios','results','items','data'])if(Array.isArray(d?.[k]))return d[k];return[];}
+async function api(url,tries=3){
+  for(let i=1;;i++){
+    try{const r=await fetch(url,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+    catch(e){if(i>=tries)throw e;await sleep(1000*i);}
+  }
+}
+const isBR=s=>String(s.cc).toUpperCase()==='BR'||/^bras/i.test(String(s.country));
+const rawPage=(n,extra='')=>api(`${BASE}/discover?page=${n}&orderby=plays${extra}`);
+const page=async(n,extra='')=>getArray(await rawPage(n,extra)).map(normalize);
+const num=v=>{const x=v===''||v==null?NaN:Number(v);return Number.isFinite(x)?x:null;};
+
+function toOutput(){
+  return[...seen.values()].map(r=>{
+    let lat=num(r.lat),lon=num(r.lng);if(lat===0&&lon===0){lat=lon=null;}
+    return{id:String(r.id),name:r.name,city:r.city,state:r.region,country:'Brasil',cc:'BR',lat,lon,logo:r.logo,url:r.stream,genre:r.genre,frequency:r.frequency,plays:r.plays,listeners:r.listeners};
+  });
+}
+function stats(){
+  const o=toOutput();
+  $('sPages').textContent=pages;$('sBR').textContent=o.length;
+  $('sGeo').textContent=o.filter(x=>x.lat!=null).length;$('sCity').textContent=o.filter(x=>x.city).length;$('sUrl').textContent=o.filter(x=>x.url).length;
+  $('dl').disabled=!o.length;
+  const ex=o.find(x=>/ga[uú]cha/i.test(x.name))||o[0];
+  if(ex)$('log').textContent='Exemplo:\n'+JSON.stringify(ex,null,2);
+}
+const say=t=>$('status').textContent=t;
+
+async function run(){
+  if(running)return;
+  running=true;stopFlag=false;seen=new Map();pages=0;stats();
+  $('go').disabled=true;$('stop').disabled=false;$('bar').style.width='0%';
+  const MAX=Math.max(1,+$('max').value||300),DELAY=Math.max(0,+$('delay').value||0);
+  try{wake=await navigator.wakeLock?.request('screen');}catch{}
+  try{
+    say('Consultando a página 1…');
+    const p1=await page(1);
+    if(!p1.length){say('A API respondeu sem emissoras. Use “Ver resposta bruta” para ver o que veio.');return;}
+    let extra='';
+    if(!p1.every(isBR)){
+      say('Testando se a API filtra por país…');
+      for(const prm of['country=BR','cc=BR','country_code=BR','country=brazil']){
+        try{const t=await page(1,'&'+prm);if(t.length&&t.every(isBR)){extra='&'+prm;break;}}catch{}
+        await sleep(DELAY);
+      }
+    }
+    $('log').textContent=extra?'A API aceitou o filtro: '+extra.slice(1):'A API não filtra por país; as páginas serão percorridas e só as do Brasil serão guardadas.';
+    for(let n=1;n<=MAX&&!stopFlag;n++){
+      const rows=n===1&&!extra?p1:await page(n,extra);
+      pages=n;
+      if(!rows.length){say(`Página ${n} vazia: fim da lista.`);break;}
+      let novos=0;
+      for(const r of rows){if(!isBR(r))continue;const k=r.id||r.stream||r.name;if(!seen.has(k)){seen.set(k,r);novos++;}}
+      $('bar').style.width=Math.min(100,n/MAX*100)+'%';
+      say(`Página ${n}: ${seen.size} emissoras do Brasil até agora…`);stats();
+      if(extra&&!novos){say(`Página ${n} sem novidades: fim.`);break;}
+      await sleep(DELAY);
+    }
+    say(stopFlag?`Parado. ${seen.size} emissoras coletadas.`:`Concluído: ${seen.size} emissoras do Brasil em ${pages} páginas.`);
+    $('bar').style.width='100%';
+  }catch(e){
+    say('Erro: '+e.message+(/fetch/i.test(e.message)?' — o navegador pode ter sido bloqueado pela API (CORS). Nesse caso, use o script sync_dialtuner.mjs.':''));
+  }finally{
+    running=false;$('go').disabled=false;$('stop').disabled=true;stats();try{wake?.release();}catch{}
+  }
+}
+
+$('go').onclick=run;
+$('stop').onclick=()=>{stopFlag=true;};
+$('raw').onclick=async()=>{
+  say('Buscando a resposta bruta da página 1…');
+  try{const j=await rawPage(1);const a=getArray(j);
+    $('log').textContent='Registros na página: '+a.length+'\n\nPrimeiro registro (bruto):\n'+JSON.stringify(a[0]??j,null,2);say('Resposta bruta exibida abaixo.');}
+  catch(e){say('Erro: '+e.message);}
+};
+$('dl').onclick=()=>{
+  const blob=new Blob([JSON.stringify(toOutput())],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='dialtuner_br.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+</script>
+</body>
+</html>
