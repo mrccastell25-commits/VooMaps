@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TV de Tubo Retrô — Seletor MIDI (Canais Contínuos)</title>
+  <title>TV de Tubo Retrô — Seletor MIDI (Tela Cheia)</title>
   <style>
     :root {
       --wood-dark: #3b2314;
@@ -31,7 +31,7 @@
     /* ===== GABINETE DA TV ===== */
     .tv-cabinet {
       width: 100%;
-      max-width: 960px;
+      max-width: 980px;
       background:
         repeating-linear-gradient(
           90deg,
@@ -53,6 +53,14 @@
       border: 4px solid #2b180c;
     }
 
+    .tv-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+    }
+
     @media (max-width: 780px) {
       .tv-cabinet { grid-template-columns: 1fr; }
     }
@@ -65,6 +73,9 @@
       box-shadow:
         inset 0 6px 18px rgba(0,0,0,0.95),
         0 2px 2px rgba(255,255,255,0.08);
+      flex: 1;
+      display: flex;
+      min-height: 0;
     }
 
     .crt-wrapper {
@@ -89,11 +100,11 @@
       opacity: 0;
       pointer-events: none;
       z-index: 1;
+      overflow: hidden;
     }
 
     .channel-layer.active {
       opacity: 1;
-      pointer-events: auto;
       z-index: 2;
     }
 
@@ -101,6 +112,10 @@
       width: 100%;
       height: 100%;
       border: 0;
+      /* Overscan leve para empurrar bordas/resíduos do player para fora da moldura */
+      transform: scale(1.16);
+      transform-origin: center center;
+      pointer-events: none;
     }
 
     .empty-screen {
@@ -162,7 +177,7 @@
 
     .static-canvas.active { opacity: 0.92; }
 
-    /* OSD (On-Screen Display) */
+    /* OSD */
     .osd {
       position: absolute;
       top: 18px;
@@ -229,7 +244,6 @@
       font-weight: 700;
     }
 
-    /* ===== SELETOR ROTATIVO (KNOB) ===== */
     .dial-container {
       position: relative;
       width: 164px;
@@ -335,10 +349,79 @@
       box-shadow: inset 0 4px 10px rgba(0,0,0,0.9);
     }
 
+    /* ===== MODOS DE TELA CHEIA ===== */
+    body.tv-fullscreen {
+      padding: 0;
+      gap: 0;
+      overflow: hidden;
+    }
+
+    body.tv-fullscreen .config-panel {
+      display: none;
+    }
+
+    body.tv-fullscreen .tv-cabinet {
+      max-width: none;
+      width: 100vw;
+      height: 100vh;
+      border-radius: 0;
+      border: none;
+    }
+
+    body.tv-fullscreen .crt-wrapper {
+      aspect-ratio: auto;
+      height: 100%;
+    }
+
+    body.tube-only .control-panel,
+    body.tube-only .tv-brand {
+      display: none;
+    }
+
+    body.tube-only .tv-cabinet {
+      grid-template-columns: 1fr;
+      padding: 0;
+      background: #000;
+    }
+
+    body.tube-only .screen-bezel {
+      padding: 0;
+      border-radius: 0;
+      background: #000;
+      box-shadow: none;
+    }
+
+    body.tube-only .crt-wrapper {
+      border-radius: 0;
+      border: none;
+    }
+
+    .exit-fs-btn {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 50;
+      display: none;
+      background: rgba(20, 18, 16, 0.85);
+      color: var(--amber);
+      border: 1px solid rgba(255, 170, 43, 0.5);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+
+    body.tv-fullscreen .exit-fs-btn,
+    body.tube-only .exit-fs-btn {
+      display: block;
+    }
+
     /* ===== PAINEL DE CONFIGURAÇÃO ===== */
     .config-panel {
       width: 100%;
-      max-width: 960px;
+      max-width: 980px;
       background: #1c1917;
       border: 1px solid #3a332d;
       border-radius: 14px;
@@ -368,7 +451,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
 
     .status-badge {
@@ -398,9 +481,9 @@
       color: #18130e;
       border: none;
       border-radius: 6px;
-      padding: 7px 14px;
+      padding: 7px 13px;
       font-weight: 700;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       cursor: pointer;
     }
 
@@ -496,12 +579,13 @@
 </head>
 <body>
 
+  <button id="exitFsBtn" class="exit-fs-btn" title="Sair da tela cheia (ESC)">Sair da Tela Cheia</button>
+
   <!-- ===== TV DE TUBO ===== -->
   <div class="tv-cabinet">
-    <div>
+    <div class="tv-main">
       <div class="screen-bezel">
         <div class="crt-wrapper">
-          <!-- 5 camadas persistentes (tocam em paralelo sem reiniciar) -->
           <div class="channel-layer active" id="layer-0"><div id="player-0" class="empty-screen">SEM SINAL — CH 01</div></div>
           <div class="channel-layer" id="layer-1"><div id="player-1" class="empty-screen">SEM SINAL — CH 02</div></div>
           <div class="channel-layer" id="layer-2"><div id="player-2" class="empty-screen">SEM SINAL — CH 03</div></div>
@@ -552,6 +636,8 @@
         <span id="midiStatus" class="status-badge">MIDI: Aguardando...</span>
         <button id="midiLearnBtn" class="action-btn">Mapear Potenciômetro</button>
         <button id="saveChannelsBtn" class="action-btn secondary">Salvar &amp; Sintonizar</button>
+        <button id="tvFullBtn" class="action-btn secondary">Tela Cheia TV</button>
+        <button id="tubeOnlyBtn" class="action-btn secondary">Só o Tubo</button>
       </div>
     </div>
 
@@ -576,7 +662,6 @@
     </div>
   </div>
 
-  <!-- YouTube IFrame API -->
   <script src="https://www.youtube.com/iframe_api"></script>
   <script>
     const STORAGE_KEY = 'retro_tv_midi_channels_v1';
@@ -636,9 +721,7 @@
       return null;
     }
 
-    // =========================================================
-    // 1. INICIALIZAÇÃO DOS 5 PLAYERS SIMULTÂNEOS (YouTube API)
-    // =========================================================
+    // ===== 5 PLAYERS SIMULTÂNEOS SEM CONTROLES =====
     window.onYouTubeIframeAPIReady = function () {
       ytApiReady = true;
       buildAllPlayers();
@@ -656,7 +739,6 @@
         }
 
         layer.innerHTML = `<div id="player-${i}" class="empty-screen">SEM SINAL — CH 0${i + 1}</div>`;
-
         if (!ytId) continue;
 
         players[i] = new YT.Player(`player-${i}`, {
@@ -666,7 +748,11 @@
           playerVars: {
             autoplay: 1,
             mute: i === currentChannel ? 0 : 1,
-            controls: 1,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            iv_load_policy: 3,
+            cc_load_policy: 0,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
@@ -675,22 +761,16 @@
           },
           events: {
             onReady: (e) => {
-              // Garante que todos comecem tocando continuamente em segundo plano
               e.target.playVideo();
-              if (i === currentChannel) {
-                e.target.unMute();
-              } else {
-                e.target.mute();
-              }
+              if (i === currentChannel) e.target.unMute();
+              else e.target.mute();
             }
           }
         });
       }
     }
 
-    // =========================================================
-    // 2. SOM DE "CLAC" + CHUVISCO
-    // =========================================================
+    // ===== ÁUDIO "CLAC" + CHUVISCO =====
     function ensureAudio() {
       if (!audioCtx) {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -768,9 +848,7 @@
       }, 35);
     }
 
-    // =========================================================
-    // 3. TROCA INSTANTÂNEA DE CANAL (MUTE/UNMUTE SEM REINICIAR)
-    // =========================================================
+    // ===== TROCA DE CANAL =====
     function setChannel(index, playFeedback = true) {
       const clamped = Math.max(0, Math.min(4, index));
       const changed = clamped !== currentChannel;
@@ -787,16 +865,13 @@
         el.classList.toggle('active', i === currentChannel);
       });
 
-      // Mostra apenas a camada ativa e controla o áudio de todos
       for (let i = 0; i < 5; i++) {
-        const layer = document.getElementById(`layer-${i}`);
-        layer.classList.toggle('active', i === currentChannel);
-
+        document.getElementById(`layer-${i}`).classList.toggle('active', i === currentChannel);
         const p = players[i];
         if (p && typeof p.mute === 'function') {
           if (i === currentChannel) {
             p.unMute();
-            p.playVideo(); // garante que continue rodando
+            p.playVideo();
           } else {
             p.mute();
           }
@@ -814,20 +889,38 @@
       }
     }
 
-    dialKnob.addEventListener('click', () => {
+    // ===== TELA CHEIA (TV COMPLETA / SÓ O TUBO) =====
+    async function enterMode(mode) {
       ensureAudio();
-      setChannel((currentChannel + 1) % 5, true);
+      document.body.classList.remove('tv-fullscreen', 'tube-only');
+      if (mode === 'tv') {
+        document.body.classList.add('tv-fullscreen');
+      } else if (mode === 'tube') {
+        document.body.classList.add('tv-fullscreen', 'tube-only');
+      }
+      try {
+        if (mode && !document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        } else if (!mode && document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+      } catch (_) {}
+    }
+
+    document.getElementById('tvFullBtn').addEventListener('click', () => enterMode('tv'));
+    document.getElementById('tubeOnlyBtn').addEventListener('click', () => enterMode('tube'));
+    document.getElementById('exitFsBtn').addEventListener('click', () => enterMode(null));
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) {
+        document.body.classList.remove('tv-fullscreen', 'tube-only');
+      }
     });
 
-    document.getElementById('prevBtn').addEventListener('click', () => {
-      ensureAudio();
-      setChannel((currentChannel + 4) % 5, true);
-    });
-
-    document.getElementById('nextBtn').addEventListener('click', () => {
-      ensureAudio();
-      setChannel((currentChannel + 1) % 5, true);
-    });
+    // ===== CONTROLES MANUAIS =====
+    dialKnob.addEventListener('click', () => { ensureAudio(); setChannel((currentChannel + 1) % 5, true); });
+    document.getElementById('prevBtn').addEventListener('click', () => { ensureAudio(); setChannel((currentChannel + 4) % 5, true); });
+    document.getElementById('nextBtn').addEventListener('click', () => { ensureAudio(); setChannel((currentChannel + 1) % 5, true); });
 
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT') return;
@@ -838,6 +931,8 @@
         setChannel((currentChannel + 1) % 5, true);
       } else if (e.key === 'ArrowLeft') {
         setChannel((currentChannel + 4) % 5, true);
+      } else if (e.key.toLowerCase() === 'f') {
+        enterMode(document.body.classList.contains('tv-fullscreen') ? null : 'tv');
       }
     });
 
@@ -849,9 +944,7 @@
       setChannel(currentChannel, false);
     });
 
-    // =========================================================
-    // 4. WEB MIDI API (DIVISÃO EM 5 ZONAS + HISTERESE)
-    // =========================================================
+    // ===== WEB MIDI API =====
     function valueToChannel(val, prevChannel) {
       const step = 128 / 5;
       const hysteresis = 2.0;
@@ -890,9 +983,7 @@
       midiNeedle.style.left = `${(val / 127) * 100}%`;
 
       const targetCh = valueToChannel(val, currentChannel);
-      if (targetCh !== currentChannel) {
-        setChannel(targetCh, true);
-      }
+      if (targetCh !== currentChannel) setChannel(targetCh, true);
     }
 
     midiLearnBtn.addEventListener('click', () => {
